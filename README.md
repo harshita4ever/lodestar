@@ -29,6 +29,10 @@ Lodestar is currently an early-stage, demo-ready project for the Stellar ecosyst
 - The demo experience is useful for validation, but operational hardening, monitoring, and broader real-world testing are still pending.
 - Some UX and onboarding flows are intentionally lightweight and may evolve as contributors shape the roadmap.
 
+### Mobile and reliability follow-ups
+- Below the `md` breakpoint the navbar hides primary links without a keyboard/screen-reader menu; 320px / 200%-text layout and wallet-state announcements are tracked in LDS-2026-048, -049 and -050.
+- `POST /api/registry/prepare-register` builds unsigned XDR behind bounded RPC retries (`RPC_RETRY_MAX_RETRIES`, default 4) with no duplicate paid or on-chain side effects; a clear 503 on exhaustion is tracked in LDS-2026-052.
+
 ### API hardening
 - `POST /api/reputation/:id` is bounded by a deadline (`REPUTATION_TIMEOUT_MS`, default 20 s) and answers `504 UPSTREAM_TIMEOUT` on expiry, so a hanging RPC node cannot exhaust the connection pool.
 - `GET /api/health` serves `Cache-Control` + `ETag`, honours `If-None-Match` with `304`, caches for `HEALTH_CACHE_TTL_SECONDS` (default 5 s), and replays a repeat carrying the same `Idempotency-Key`.
@@ -94,10 +98,10 @@ Lodestar's Service Registry is a Soroban smart contract that acts as a neutral, 
 
 ### Provider flow
 1. Deploy any HTTP service that returns `402 Payment Required` with x402 headers
-2. Ask the backend for `POST /api/registry/prepare-register`, which builds an unsigned Soroban transaction using your real Stellar address as `provider`. Field limits: `name` 3–64 characters, `description` 10–256 characters, `endpoint` at most 256 characters, `category` 1–32 characters.
-3. Sign that XDR in Freighter (or another wallet) and submit it through `POST /api/registry/submit-signed-tx`
-4. If an active service with the same provider and endpoint already exists, registration is rejected to prevent duplicate active entries
-5. Your service is now permanently discoverable by any agent querying the registry
+2. Call `POST /api/registry/prepare-register` (limits: `name` 3–64, `description` 10–256, `endpoint` ≤256, `category` 1–32). It returns unsigned `xdr` and a `submitToken` bound to that prepared tx.
+3. Sign the XDR in Freighter (or another wallet), then submit `signedXdr` + `submitToken` to `POST /api/registry/submit-signed-tx`.
+4. Duplicate active provider+endpoint registrations are rejected (`409 DUPLICATE_SERVICE`); RPC timeouts surface as `504 TRANSACTION_TIMEOUT`.
+5. On success, the service becomes discoverable by any agent querying the registry
 
 ### Agent flow
 1. Call `list_services(category)` — returns active services sorted by reputation
@@ -125,7 +129,7 @@ Lodestar's Service Registry is a Soroban smart contract that acts as a neutral, 
 - Node.js v22+
 - Rust (stable) + `wasm32-unknown-unknown` target
 - Stellar CLI
-- Freighter browser extension (for frontend wallet interactions)
+- Freighter browser extension (for frontend wallet interactions). The wallet picker keeps the last-used wallet marked as a recoverable selection after disconnect and remains usable at narrow widths/200% zoom.
 
 ---
 
